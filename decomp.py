@@ -1,3 +1,4 @@
+import itertools
 import numpy as np
 from numpy import emath 
 
@@ -6,18 +7,18 @@ from utils import combinations as comb
 
 def decompose(H, d):
 
-    S, labels = use_gen_pauli(d=d)
-
     dim = H.shape[0]
-    dim_basis = len(S[0])
 
-    if(not round(emath.logn(dim_basis, dim), 5).is_integer()):
-        raise Exception("Sorry, Hamiltonian dim not a power of {}".format(dim_basis)) 
+    pauli_num = np.log(dim) / np.log(d)
+    if not np.isclose(pauli_num, round(pauli_num)):
+        raise Exception(f"Sorry, Hamiltonian { dim } not a power of {d}")
+    pauli_num = int(round(pauli_num))
+
+    S, labels = use_gen_pauli(d=d)
 
     coeff_array = []
     tensor_labels = []
     tensors = []
-    pauli_num = int(emath.logn(dim_basis, dim))
 
     pauli_combs = comb(S, pauli_num)
     str_combs = comb(labels, pauli_num)
@@ -44,6 +45,50 @@ def decompose(H, d):
     ham_decomp = np.sum(tensors, axis=0)
     success = all(np.isclose(np.diag(ham_decomp), np.diag(H)))
 
+    return coeff_array, tensor_labels, tensors, success
+
+def decompose(H, d):
+
+    h_diag = np.diag(H)
+    dim = len(h_diag)
+
+    pauli_num = np.log(dim) / np.log(d)
+    if not np.isclose(pauli_num, round(pauli_num)):
+        raise Exception(f"Sorry, Hamiltonian { dim } not a power of {d}")
+    pauli_num = int(round(pauli_num))
+
+    # Get single-site diagonal basis
+    S, labels = use_gen_pauli(d=d)
+
+    coeff_array = []
+    tensor_labels = []
+    tensors = []
+
+    for basis_indices in itertools.product(range(len(S)), repeat=pauli_num):
+        
+        diag_prod = np.ones(1)
+        label = []
+
+        for idx in basis_indices:
+            diag_prod = np.kron(diag_prod, np.diag(S[idx]))
+            label.append(labels[idx])
+
+        norm_sq = np.sum(diag_prod**2)
+        if norm_sq == 0:
+            continue
+
+        a_ij = 1/norm_sq * np.dot(diag_prod.conj().T, h_diag)
+        
+        if np.abs(a_ij) < 1e-10:
+            continue
+        
+        coeff_array.append(a_ij.real)
+        tensor_labels.append(label)
+        tensors.append(a_ij * np.diag(diag_prod))
+        
+    ham_decomp = np.sum(tensors, axis=0)
+    success = np.allclose(np.diag(ham_decomp), h_diag)
+    
     return coeff_array, tensor_labels, tensors, success
 
 def use_gen_pauli(d):

@@ -1,0 +1,14 @@
+main.py
+.vscode/launch.json
+.vscode/run_in_iterm.sh
+.vscode/settings.json
+.vscode/tasks.json
+__pycache__/
+__pycache__/circuit.cpython-313.pyc
+__pycache__/combination.cpython-313.pyc
+__pycache__/decomp.cpython-313.pyc
+__pycache__/gates.cpython-313.pyc
+__pycache__/qudikit.cpython-313.pyc
+__pycache__/qudit_gate.cpython-313.pyc
+__pycache__/qudit_gen.cpython-313.pyc
+__pycache__/utils.cpython-313.pyc

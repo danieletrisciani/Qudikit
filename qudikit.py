@@ -13,7 +13,12 @@ class Qudikit:
     def __init__(self, matrix, d, check=False, opt=True):
         
         self.matrix = matrix
+        # Boolean flag, if true the circuit is optimized
         self.opt = opt
+        
+        # Check if matrix is diagonal
+        if not np.allclose(matrix, np.diag(np.diag(matrix))):
+            raise ValueError("Input matrix must be diagonal.")
         
         # Validate that d is a prime number
         if d < 2 or (d > 2 and d % 2 == 0):
@@ -43,7 +48,6 @@ class Qudikit:
 
         # Get the list of generators strings
         coeff_array, gen_full, _, _ = decompose(self.matrix, self.d)
-        print("Decomposition to GM is over")
         
         # Get the list of GPauli strings
         z = [] # symbols for sympy
@@ -52,6 +56,8 @@ class Qudikit:
 
         expr = 0
         for coeff, gen_lst in zip(coeff_array, gen_full):
+            # print(gen_lst)
+            # exit()
 
             expr_part = 1
             for sgn, exp in gen_lst:
@@ -111,12 +117,12 @@ class Qudikit:
             if gp_exp[-1] > self.d // 2: continue  # Skip redundant strings
             pauli_str.append( PauliStr(self.gates, coeff=coeff, exps=gp_exp) )
 
-        # print("GPauli list: ")
-        # for pauli in pauli_str:
+        print("GPauli list: ")
+        for pauli in pauli_str:
             
-        #     print(f"Coeff: {pauli.coeff:.3f}, Exps: {pauli.exps}")
+            print(f"Coeff: {pauli.coeff:.3f}, Exps: {pauli.exps}")
         
-        # print()
+        print()
 
         return pauli_str
     
@@ -170,23 +176,31 @@ class Qudikit:
         latex = [r"\newcommand{\cxg}[1]{\gate[style={minimum height=0.5cm}]{\scriptstyle \text{X}^{#1}} }"]
 
         latex += ["\\begin{quantikz}"]
-        latex += ["& "] * self.n
+        latex += [""] * self.n
         
         for gate in self.circuit:
             for i in range(self.n):
                 
                 if gate.name == "CX":
                     if i == gate.c:
-                        latex[gate.c + 2] += f"\\ctrl{{{gate.c - gate.t}}} & "
-                    if i == gate.t:
-                        latex[gate.t + 2] += f"\\cxg{{{gate.exp}}} & "
+                        latex[gate.c + 2] += f"& \\ctrl{{{gate.t - gate.c}}} "
+                    elif i == gate.t:
+                        latex[gate.t + 2] += f"& \\cxg{{{int(gate.exp)}}} "
+                    else:
+                        latex[i+2] += "& "
                     continue
                 
                 if gate.name == "EXP" and i == gate.t:
-                    latex[gate.t + 2] += f"Z^{gate.exp} + h.c. & " 
+                    latex[gate.t + 2] += f"& \\gate[style={{fill=mycolor_3}}]{{Z^{gate.exp} + Z^{gate.d - gate.exp}}} " 
                     continue
                 
                 latex[i+2] += "& "
+        
+        for i in range(self.n):
+            if i == self.n - 1:
+                latex[i+2] += "& "
+            else:
+                latex[i+2] += "& \\\\"
 
         latex += ["\\end{quantikz}"]
 
