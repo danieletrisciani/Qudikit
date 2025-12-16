@@ -1,7 +1,7 @@
 ## What is Qudikit ?
 Qudikit is a python library meant to decompose **diagonal qudit unitaries** into **one-qudit** and **two-qudit** gates. It can also generate the circuit diagrams in Latex using the `quantikz` library.
 
-At the moment only circuit for prime dimensions are supported. Support for all dimensions will be added soon. The runtime of the algorithm exponential increases with the dimension d. The library is NOT meant to simulate qudit quantum circuits.
+At the moment only circuit composed by 2 qudits are suppoerted. The runtime of the algorithm exponential increases with the dimension d. The library is NOT meant to simulate qudit quantum circuits.
 
 A detailed manuscript describing the general algorithm is currently unavailable. For the specific case of **qutrits** ($d=3$), the method is described in https://arxiv.org/pdf/2507.09781.
 
@@ -38,7 +38,7 @@ latex = qk.to_latex
 print(latex) # Prints the circuit in latex
 ```
 Example output:
-```
+```la
 \newcommand{\cxg}[1]{\gate[style={minimum height=0.5cm}]{\scriptstyle \text{X}^{#1}} }
 \begin{quantikz}
 & \ctrl{1} & & \ctrl{1} & \\
@@ -47,8 +47,7 @@ Example output:
 ```
 
 ## Planned Features:
-- General support for any qudit dimension $d$.
-- Possibility to choose arbitrary targets of single qudit gates.
+- Support for more then 2 qudits.
 - Decomposition of single qudit gates into $R_z^{(i,j)}(\theta)$ rotations.
 - Runtime optimization.
 - Support for qudit unitaries that are diagonal up to single qudit rotations.

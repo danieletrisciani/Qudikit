@@ -1,8 +1,13 @@
 from fractions import Fraction
-from scipy.linalg import expm
+import logging as log
+from sys import exception
+from warnings import simplefilter
+from scipy.linalg import expm, logm
 import numpy as np
 from sympy import expand, symbols
+from sympy.core.mul import expand_2arg
 from sympy.physics.quantum import TensorProduct
+import math
 
 from decomp import decompose
 from gates import QuditGate
@@ -10,9 +15,10 @@ from gates import QuditGate
 
 class Qudikit:
     
-    def __init__(self, matrix, d, check=False, opt=True):
+    def __init__(self, matrix, d, check=True, opt=True):
         
         self.matrix = matrix
+        self.decomp = None
         # Boolean flag, if true the circuit is optimized
         self.opt = opt
         
@@ -21,12 +27,12 @@ class Qudikit:
             raise ValueError("Input matrix must be diagonal.")
         
         # Validate that d is a prime number
-        if d < 2 or (d > 2 and d % 2 == 0):
-            raise ValueError("d must be prime")
-        limit = int(d**0.5) + 1
-        for p in range(3, limit, 2):
-            if d % p == 0:
-                raise ValueError("d must be prime")
+        # if d < 2 or (d > 2 and d % 2 == 0):
+        #     raise ValueError("d must be prime")
+        # limit = int(d**0.5) + 1
+        # for p in range(3, limit, 2):
+        #     if d % p == 0:
+        #         raise ValueError("d must be prime")
 
         # number of dimensions
         self.d = d 
@@ -56,20 +62,22 @@ class Qudikit:
 
         expr = 0
         for coeff, gen_lst in zip(coeff_array, gen_full):
-            # print(gen_lst)
-            # exit()
+            gen_lst = [x for x in gen_lst if not isinstance(x, str)]
 
             expr_part = 1
             for sgn, exp in gen_lst:
+
                 gen = (1j)**sgn * (z[exp] + (-1)**(sgn)*z[-exp])
+                if exp == self.d//2 and self.d % 2 == 0:
+                    gen = z[exp]
                 expr_part = TensorProduct(expr_part, gen)
             expr += coeff * expr_part
 
+        # Pauli string extracted (redundant)
         simplified = expand(expr, tensorproduct=True)
 
         # Extract coefficients and exponents of the Pauli strings
         pauli_str = self.to_gpstr(simplified)
-        # print(len(pauli_str), "GPauli strings found.\n")
         
         # Order the GPauli strings
         pauli_str = PauliStr.order(pauli_str)
@@ -97,12 +105,24 @@ class Qudikit:
         return circuit
     
     def to_gpstr(self, simplified):
+
         pauli_str = []
 
-        for term in simplified.args:
+        simpl_lt = None
+        # Apparently for just one gPauli string simplified.args
+        # does not behave as expected
+        only_one = str(simplified).count(" ") > 0
+        if only_one:
+            simpl_lt = simplified.args
+        else:
+            simpl_lt = [simplified]
+
+        for term in simpl_lt:
             coeff, rest = term.as_coeff_Mul(rational=False)
+        
             # Avoid very small coefficients
-            if abs(coeff) < 1e-10: continue
+            if abs(coeff) < 1e-10:
+                continue
 
             rest = str(rest)
             if rest[:2] == "I*":
@@ -114,15 +134,28 @@ class Qudikit:
                 if c.isdigit():
                     gp_exp.append( int(c) )
                 
-            if gp_exp[-1] > self.d // 2: continue  # Skip redundant strings
-            pauli_str.append( PauliStr(self.gates, coeff=coeff, exps=gp_exp) )
+            # The cycle removes the redundant gpauli strings
+            # i.e. the comp. conj. of each other
+            redundant = False
+            for x in range(1, len(gp_exp)+1):
 
-        print("GPauli list: ")
-        for pauli in pauli_str:
-            
-            print(f"Coeff: {pauli.coeff:.3f}, Exps: {pauli.exps}")
+                if gp_exp[-x] > self.d / 2:
+                    redundant = True
+                    break
+                elif gp_exp[-x] < self.d / 2:
+                    break
+                elif gp_exp[-x] == self.d / 2: # Only for d even
+
+                    # Case for gPauli string hermitian
+                    if x == len(gp_exp):
+                        redundant = False
+                        coeff /= 2
+                    else:
+                        continue
+
+            if not redundant:
         
-        print()
+                pauli_str.append( PauliStr(self.gates, coeff=coeff, exps=gp_exp) )
 
         return pauli_str
     
@@ -140,7 +173,8 @@ class Qudikit:
                     circuit.pop(g2+g1+1)
                     continue
                 
-                if not gate1.commute(gate2): break
+                if not gate1.commute(gate2):
+                    break
 
             opt_circuit.append(new_gate)
           
@@ -151,17 +185,21 @@ class Qudikit:
     
     def check(self):
         
-        print("Checking")
-        
         # Exponential of the input matrix
+        self.matrix = self.matrix
         matrix = expm(-1j/2 * self.matrix)
         
         # Matrix generated by the simplified circuit
         gen_mat = np.eye(self.d**self.n, dtype=complex)
         
         for gate in self.circuit:
+            # print(gate)
             gen_mat @= gate
+        
+        decomp = 2j * logm(gen_mat) * 1 
             
+        # print("Original before exp:", np.diag(np.round(self.matrix, 8)))
+        # print("Decomposed before exp:", np.diag(np.round(decomp, 8)))
         # print("Original:", np.diag(np.round(matrix, 8)))
         # print("Decomposed:", np.diag(np.round(gen_mat, 8)))
 
@@ -219,49 +257,138 @@ class PauliStr:
     def __init__(self, gates, coeff, exps):
         
         self.gates = gates
-        self.coeff = coeff
-        self.d = gates.d
-        self.exps = exps
+        self.coeff = float(coeff) # Complex coeff multiplying the gPauli string
+        self.d = gates.d # Number of dimension
+        self.exps = exps # The exponents of every Z in the string
         self.circuit = []
         
-        self.ratios = []
-        
-        self.ratios = np.array(self.exps) / self.exps[-1]
-        
-        # Convert fractional ratios to integer ratios
-        for i, ratio in enumerate(self.ratios):
-            num = Fraction(ratio).limit_denominator().numerator
-            den = Fraction(ratio).limit_denominator().denominator
-            
-            # Application of Fermat's little theorem
-            if num % np.gcd(den, self.d) == 0:
-                self.ratios[i] = num * den**(self.d-2) % self.d
-        
+        # Exponential that identify the single qudit rotation
+        self.target_exp = 0
+        # print("EXPS: ", self.exps)
+        # exit()
+
+        log.info(f"Pauli string found: {self.__str__()}") 
+
+        # Exponents of the CX gates and rotation target
+        self.ratios, self.up_ratios, self.target = self.calc_exps()
+
+    def calc_exps(self):
+
+        # Exponents of the CX gates whose target is the rotation target
+        ratios = [0]*len(self.exps)
+        # Exponents of the CX gates whose control is the rotation target
+        up_ratios = [0]*len(self.exps) # Array of zeros if d prime
+
+        # By default the single qudit rotation is the last qudit
+        target = -1
+
+        # Look for the rotation target that require less CXs
+        for n in range(len(self.exps)):
+
+            tar_ok = True
+            temp_target = -(n+1)
+            gcd = math.gcd(self.exps[temp_target], self.d)
+            cx_exps = self.exps.copy()
+            cx_exps.pop(temp_target)
+
+            for exp in cx_exps:
+
+                if not exp % gcd == 0:
+                   tar_ok = False
+
+            if tar_ok:
+                target = temp_target
+                break
+
+        den = self.exps[target]
+        # Looks for the right CX exponents
+        for i in range(len(self.exps)):
+
+            # Skip the exponent of the rotation target
+            if i == len(self.exps) + target:
+                continue
+
+            num = self.exps[i]
+
+            t2 = 0
+            is_float = True
+            while is_float:
+                if not num//den == num/den:
+
+                    try:
+                        den = t2 * num + den
+                        if t2 == self.d:
+                            exit()
+                        den = pow(den, -1, self.d)
+                        is_float = False
+                    except Exception:
+                        t2 += 1
+                else:
+                    den = 1 / den
+                    is_float = False
+                    # print("divisible", num, den)
+
+            ratios[i] = (num * den % self.d)
+            up_ratios[i] = self.d - t2
+
+        # Delete the CX exps corresponding to the rotations target
+        ratios = np.delete(ratios, target)
+        up_ratios = np.delete(up_ratios, target)
+        target = len(self.exps) + target
+
+        # The exponent for the single qudit gate
+        next_exp = (target + 1) % 2
+        if up_ratios[0] % self.d == 0:
+            self.target_exp = self.exps[target]
+        else:
+            self.target_exp = self.exps[next_exp] / (self.d - ratios[0])
+            if not int(self.target_exp) == self.target_exp:
+                self.target_exp = self.exps[next_exp] * pow(int(ratios[0]), -1, self.d)
+
+        log.info(f"single qubit exp: {self.target_exp}") 
+
+        return ratios, up_ratios, target
+
     def decompose(self):
         
-        # Put the index of the last qudit into last_i
-        last_i = 0
-        for i, exp in enumerate(self.exps):
-            if exp > 0: last_i = i
-            
-        # Append the EXP gate on the last qudit
-        exp_gate = self.gates.exp(t=last_i, coeff=self.coeff, exp=self.exps[last_i])
+        # Append the single qubit EXP gate on the target qudit
+        exp_gate = self.gates.exp(t=self.target, coeff=self.coeff, exp=self.target_exp)
         self.circuit.append(exp_gate)
         
         # Calculate and Add the CX gates before and after the EXP gate
-        for i in range(len(self.exps)-1, -1, -1):
-            if i == last_i: continue 
-            
-            cx = self.gates.cx(t=last_i, c=i, exp=self.ratios[i])
+        for i in range(len(self.ratios)):
+            add = 0
+            if i >= self.target:
+                add += 1 
+
+            # Append at the beginning of the circuit
+            cx = self.gates.cx(t=self.target, c=i+add, exp=self.ratios[i])
             self.circuit.insert(0, cx.conj())
-            self.circuit.append(cx)
             
+            cx_up = None
+            if not self.up_ratios[i] % self.d == 0:
+                cx_up = self.gates.cx(t=i+add, c=self.target, exp=self.up_ratios[i])
+                self.circuit.insert(0, cx_up.conj())
+            
+            # Append at the end of the circuit
+            self.circuit.append(cx)
+            if cx_up:
+                self.circuit.append(cx_up)
+
         return self.circuit
     
     def __sub__(self, other):
         
         sum_ratio = sum(self.ratios + other.ratios) % self.d
         return sum_ratio
+
+    def __str__(self):
+
+        pauli_str = ""
+        for exp in self.exps:
+            pauli_str += f" Z^{exp}"
+
+        return f"{np.round(self.coeff,3)}" + pauli_str
 
     @staticmethod
     def order(gp_lst):

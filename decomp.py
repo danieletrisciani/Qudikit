@@ -1,6 +1,5 @@
 import itertools
 import numpy as np
-from numpy import emath 
 
 from utils import combinations as comb
 
@@ -27,15 +26,18 @@ def decompose(H, d):
 
         label = [str_comb[0]]
         
-        for str in str_comb[1:]: label.append(str)
+        for str in str_comb[1:]:
+            label.append(str)
 
         tot_kron = 1
-        for pauli in pauli_comb: tot_kron = np.kron(tot_kron, pauli)
+        for pauli in pauli_comb:
+            tot_kron = np.kron(tot_kron, pauli)
         div = np.linalg.norm(tot_kron)
 
         a_ij = 1/(div**2) * (np.dot(tot_kron.conj().T, H)).trace()
 
-        if np.round(a_ij, 5) == 0.0: continue
+        if np.round(a_ij, 5) == 0.0:
+            continue
         
         coeff_array.append(a_ij.real)
         tensor_labels.append(label)
@@ -112,7 +114,7 @@ def use_gen_pauli(d):
         limit = d//2 + 1
 
     lst = [np.eye(d)]
-    labels = ["I"]
+    labels = [(0,0)]
 
     lst += [z**j + (z**j).conj() for j in range(1,limit)]
     labels += [(0,j) for j in range(1,limit)]
@@ -121,8 +123,8 @@ def use_gen_pauli(d):
     labels += [(1,j) for j in range(1,limit)]
 
     if d%2 == 0:
-        lst.append(z**(d//2))
-        labels.append(f"Z{d//2}")
+        lst += [z**(d//2)]
+        labels += [(0,d//2)]
 
     return lst, labels
 

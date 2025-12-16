@@ -1,6 +1,7 @@
+from fractions import Fraction
+
 import numpy as np
 import sympy as sp
-from fractions import Fraction
 from scipy.linalg import expm
 
 import utils as ut
@@ -87,7 +88,7 @@ class Z(QuditGate):
         
         coeff_list = [np.exp(1j * 2 * np.pi * k / self.d ) for k in range(self.d)]
         
-        z = np.diag(coeff_list)
+        z = np.diag(coeff_list)**self.exp
         
         return z
 
@@ -127,14 +128,19 @@ class EXP(QuditGate):
         self.exp = exp
         self.t = t
         self.name = "EXP"
+
+        self.exp = self.exp % self.d
+        if self.exp > self.d//2:
+            self.exp = self.d - self.exp
     
     def matrix(self):
 
         mat = np.identity(self.d, dtype=complex)
         z = self.coeff * Z(self.d, exp=self.exp).matrix()
-        anc = - 1j/2 * (z + z.conj())
+        anc = -1j/2 * (z + z.conj())
         anc = np.array(anc, dtype=np.complex128)  
         mat = expm(anc)
+
         mat = ut.enlarge(mat, self.t, self.n, self.d)
         
         return mat
@@ -142,7 +148,8 @@ class EXP(QuditGate):
     def is_identity(self):
         
         coeff = self.coeff / (2 * np.pi)
-        if abs(coeff) < 1e-9: return True
+        if abs(coeff) < 1e-9:
+            return True
         return False
 
     def __str__(self):
@@ -196,8 +203,8 @@ class CX(QuditGate):
 
             digits = []
             while n > 0:
-                digits.append(str(n % 3))
-                n //= 3
+                digits.append(str(n % self.d))
+                n //= self.d
             
             ter = "".join(digits[::-1])
             while len(ter) < self.n:
