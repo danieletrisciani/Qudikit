@@ -13,3 +13,4 @@ __pycache__/qudikit.cpython-313.pyc
 __pycache__/qudit_gate.cpython-313.pyc
 __pycache__/qudit_gen.cpython-313.pyc
 __pycache__/utils.cpython-313.pyc
+.aider*

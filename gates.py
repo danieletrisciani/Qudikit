@@ -14,12 +14,13 @@ class QuditGate():
     # This gives priority on __rmatmul__ over numpy
     __array_priority__ = 1
 
-    def __init__(self, d=2, n=1):
-        
+    def __init__(self, d: int = 2, n: int = 1, opt: bool = False):
+
         self.d = d # number of dimensions
         self.n = n # number of qudits
         self.name = "" # name of the gate
-        
+        self.opt = opt # If to optimize the gates when in sequenc
+
     def id(self):
         return Id(self.d, self.n)
 
@@ -69,7 +70,7 @@ class Id(QuditGate):
         
         super().__init__(*args)
         self.name = "ID"
-    
+
     def matrix(self):
         return np.eye(self.d**self.n, dtype=complex)
     
@@ -155,7 +156,8 @@ class EXP(QuditGate):
     def __str__(self):
 
         closed = sp.nsimplify(self.coeff, [sp.pi])
-        return f"{self.name} {closed}*Z^{self.exp}+h.c. [t={self.t}]"
+        coeff = self.coeff.real if self.coeff.imag == 0 else self.coeff
+        return f"{self.name} Z^{self.exp}({coeff:.5g}) [t={self.t}]"
     
 class Rz(QuditGate):
     
@@ -198,32 +200,38 @@ class CX(QuditGate):
         
     def matrix(self):
 
-        def to_dnary(n):
-            # Convert from decimal to d-nary
-
+        def to_dnary_list(n):
+            # Convert from decimal to d-nary as a list of integers
             digits = []
-            while n > 0:
-                digits.append(str(n % self.d))
-                n //= self.d
-            
-            ter = "".join(digits[::-1])
-            while len(ter) < self.n:
-                ter = "0" + ter
-            return ter 
+            temp_n = n
+            for _ in range(self.n):
+                digits.append(temp_n % self.d)
+                temp_n //= self.d
+            # Reverse to match standard significance (left to right)
+            return digits[::-1] 
 
-        cz = np.zeros(self.d**self.n, dtype=complex)
+        # Initialize the diagonal of the CZ gate
+        cz_diag = np.zeros(self.d**self.n, dtype=complex)
 
         for i in range(self.d**self.n):
+            state_vec = to_dnary_list(i)
+            # Use integer values directly from the list
+            control_val = state_vec[self.c]
+            target_val = state_vec[self.t]
             
-            ter = to_dnary(i)
-            cz[i] = np.exp( 2 * 1j * np.pi * int(ter[self.c]) * int(ter[self.t]) / self.d)
-            
-        cz = cz ** self.exp
+            # Calculate phase: exp(2πi * c * t / d)
+            cz_diag[i] = np.exp(2 * 1j * np.pi * control_val * target_val / self.d)
+                
+        # Apply exponentiation if needed
+        cz_diag = cz_diag ** self.exp
+        
+        # Change basis to get CX (SUM gate)
         h_3 = self.h(exp=3).matrix()
-        h_3 = ut.enlarge(h_3, self.t, self.n, self.d)
+        h_3_full = ut.enlarge(h_3, self.t, self.n, self.d)
         
-        cx = h_3 @ np.diag(cz) @ h_3.conj().T
-        
+        # CX = H_target @ CZ @ H_target_dagger
+        cx = h_3_full @ np.diag(cz_diag) @ h_3_full.conj().T
+
         return cx
     
     def conj(self):
@@ -255,7 +263,8 @@ class CX(QuditGate):
         # Operator addition for CX gates with the same control and target
         # Used in the optimization of the CX gates in the circuit
         
-        if not isinstance(other, CX): return False
+        if not isinstance(other, CX):
+            return False
         
         new_exp = (self.exp + other.exp) % self.d
         return CX(self.d, self.n, t=self.t, c=self.c, exp=new_exp)

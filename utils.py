@@ -52,3 +52,15 @@ def combinations(dict_comp, length):
             letter_pos = (letter_pos + 1) % len(dict_comp)
 
     return combs
+
+def is_prime(n):
+    # Prime numbers must be greater than 1
+    if n <= 1:
+        return False
+
+    # Check for factors from 2 up to the square root of n
+    for i in range(2, int(n**0.5) + 1):
+        if n % i == 0:
+            return False  # Found a factor, so it's not prime
+
+    return True # No factors found, it is prime

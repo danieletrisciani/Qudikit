@@ -1,10 +1,13 @@
 ## What is Qudikit ?
-Qudikit is a python library meant to decompose **diagonal qudit unitaries** into **one-qudit** and **two-qudit** gates. It can also generate the circuit diagrams in Latex using the `quantikz` library.
+Qudikit is a python library designed to decompose **diagonal qudit unitaries** into **one-qudit** and **two-qudit** gates. It also generate the circuit diagrams in Latex using the `quantikz` library.
 
-At the moment only circuit composed by 2 qudits are suppoerted. The runtime of the algorithm exponential increases with the dimension d. The library is NOT meant to simulate qudit quantum circuits.
+### Key features and limitations
+1. The library takes a unitary $d^N$ by $d^N$ and returns a circuit composed by CX gates and rotations over the Z axis.
+2. The dimension of the system must be **prime**. Support for **composite** dimensions will be available soon.
+3. The library is not designed to run circuit simulations, but only to decompose the unitary.
+4. There is no hard coded limit in the dimension, but the running time of the algorithm will increase exponentially with it.
 
-A detailed manuscript describing the general algorithm is currently unavailable. For the specific case of **qutrits** ($d=3$), the method is described in https://arxiv.org/pdf/2507.09781.
-
+A detailed manuscript describing the general algorithm is currently unavailable. For the specific case of **qutrits** ($d=3$), the method is described here: https://arxiv.org/pdf/2507.09781.
 
 ## How do I use Qudikit ?
 
@@ -19,13 +22,14 @@ Then import the library and provide a diagonal unitary as input. Example:
 import numpy as np
 from qudikit import Qudikit
 
-d = 3 # Qutrit system
-unitary = np.diag([1,0,1,0,1,0,1,0,1]) # A two qutrit system
+d = 3 # The dimension of the system
+unitary = np.diag([1,0,1,0,1,0,1,0,1]) # The unitary to decompose
 
-qk = Quikit(unitary, d)
+qk = Qudikit(unitary, d) # Returns a string that describe the decomposition
 
 print(qk) # Prints the gates of the decomposed circuit
 ```
+
 Example output:
 ```
 CX^1 [c=0, t=1]
@@ -38,16 +42,10 @@ latex = qk.to_latex
 print(latex) # Prints the circuit in latex
 ```
 Example output:
-```la
+```tex
 \newcommand{\cxg}[1]{\gate[style={minimum height=0.5cm}]{\scriptstyle \text{X}^{#1}} }
 \begin{quantikz}
 & \ctrl{1} & & \ctrl{1} & \\
 & \cxg{1} & \gate[style={fill=mycolor_3}]{Z^1 + Z^2} & \cxg{2} &
 \end{quantikz}
 ```
-
-## Planned Features:
-- Support for more then 2 qudits.
-- Decomposition of single qudit gates into $R_z^{(i,j)}(\theta)$ rotations.
-- Runtime optimization.
-- Support for qudit unitaries that are diagonal up to single qudit rotations.

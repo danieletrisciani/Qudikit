@@ -49,6 +49,7 @@ def decompose(H, d):
 
     return coeff_array, tensor_labels, tensors, success
 
+# Decomposition for only qudit diagonal unitaries
 def decompose(H, d):
 
     h_diag = np.diag(H)
@@ -108,21 +109,26 @@ def use_gen_pauli(d):
 
     z = get_gpo(d)
     
-    if d%2 == 0:
+    if d % 2 == 0:
         limit = d//2
     else:
         limit = d//2 + 1
 
+    # Definitions of the generators
     lst = [np.eye(d)]
-    labels = [(0,0)]
-
     lst += [z**j + (z**j).conj() for j in range(1,limit)]
-    labels += [(0,j) for j in range(1,limit)]
-
     lst += [1j*(z**j - (z**j).conj()) for j in range(1,limit)]
+
+    # Gell-Mann matrices qutrit definitions
+    # lst += [np.diag([1,-1,0])]
+    # lst += [1/np.sqrt(3) * np.diag([1, 1, -2])]
+
+    # Labels of the generators 
+    labels = [(0,0)]
+    labels += [(0,j) for j in range(1,limit)]
     labels += [(1,j) for j in range(1,limit)]
 
-    if d%2 == 0:
+    if d % 2 == 0:
         lst += [z**(d//2)]
         labels += [(0,d//2)]
 
